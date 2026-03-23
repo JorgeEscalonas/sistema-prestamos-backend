@@ -139,13 +139,14 @@ import { register, login } from "../controllers/auth.controller.js";
 import { registroValidator, loginValidator } from "../validators/auth.validator.js";
 import { handleValidation } from "../middlewares/handleValidation.js";
 import { authenticate, authorize } from "../middlewares/auth.middleware.js";
+import { authLimiter } from "../middlewares/rateLimit.js";
 
 const router = Router();
 
 // Solo administradores pueden registrar nuevos usuarios
-router.post("/register", authenticate, authorize(["admin"]), registroValidator, handleValidation, register);
+router.post("/register", authLimiter, authenticate, authorize(["admin"]), registroValidator, handleValidation, register);
 
 // Login es público
-router.post("/login", loginValidator, handleValidation, login);
+router.post("/login", authLimiter, loginValidator, handleValidation, login);
 
 export default router;

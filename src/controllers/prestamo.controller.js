@@ -1,61 +1,32 @@
-// src/controllers/prestamo.controller.js
-import { Prestamo, Cliente } from "../models/index.js";
+import {
+  crearPrestamoService,
+  obtenerPrestamosService,
+  editarPrestamoService,
+  eliminarPrestamoService
+} from "../services/prestamo.service.js";
 
-// Crear préstamo
 export const crearPrestamo = async (req, res, next) => {
   try {
-    const { clienteId, montoPrestado, porcentaje } = req.body;
-
-    if (!clienteId || !montoPrestado || !porcentaje) {
-      return res.status(400).json({ message: "Todos los campos son obligatorios." });
-    }
-
-    const cliente = await Cliente.findByPk(clienteId);
-    if (!cliente) {
-      return res.status(404).json({ message: "Cliente no encontrado." });
-    }
-
-    // Cálculo de intereses
-    const montoTotal = montoPrestado + (montoPrestado * (porcentaje / 100));
-
-    const prestamo = await Prestamo.create({
-      clienteId,
-      montoPrestado,
-      porcentaje,
-      montoTotal,
-      saldoPendiente: montoTotal,
-      estado: "pendiente",
-    });
+    const prestamo = await crearPrestamoService(req.body);
 
     return res.status(201).json({
       message: "Préstamo creado correctamente.",
       prestamo
     });
   } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({ message: err.message });
+    }
     next(err);
   }
 };
 
-
-// Obtener préstamos (opcional: por cliente)
 export const obtenerPrestamos = async (req, res, next) => {
   try {
-    const { clienteId } = req.query;
-
-    let prestamos;
-
-    if (clienteId) {
-      prestamos = await Prestamo.findAll({
-        where: { clienteId },
-        order: [["createdAt", "DESC"]],
-      });
-    } else {
-      const { limit } = req.query;
-      prestamos = await Prestamo.findAll({
-        order: [["createdAt", "DESC"]],
-        limit: limit ? parseInt(limit) : undefined,
-      });
-    }
+    const prestamos = await obtenerPrestamosService({ 
+      clienteId: req.query.clienteId, 
+      limit: req.query.limit 
+    });
 
     return res.status(200).json(prestamos);
   } catch (err) {
@@ -63,60 +34,31 @@ export const obtenerPrestamos = async (req, res, next) => {
   }
 };
 
-
-// Editar préstamo (por si quieres cambiar porcentaje o monto)
 export const editarPrestamo = async (req, res, next) => {
   try {
-    const { id } = req.params;
-    const { montoPrestado, porcentaje } = req.body;
-
-    const prestamo = await Prestamo.findByPk(id);
-    if (!prestamo) {
-      return res.status(404).json({ message: "Préstamo no encontrado." });
-    }
-
-    // recalcular si cambia algo
-    let montoTotal = prestamo.montoTotal;
-
-    if (montoPrestado || porcentaje) {
-      const nuevoMonto = montoPrestado ?? prestamo.montoPrestado;
-      const nuevoPorcentaje = porcentaje ?? prestamo.porcentaje;
-
-      montoTotal = nuevoMonto + nuevoMonto * (nuevoPorcentaje / 100);
-    }
-
-    await prestamo.update({
-      montoPrestado: montoPrestado ?? prestamo.montoPrestado,
-      porcentaje: porcentaje ?? prestamo.porcentaje,
-      montoTotal,
-      saldoPendiente: montoTotal, // reiniciar saldo si editas
-      estado: "pendiente",
-    });
+    const prestamo = await editarPrestamoService(req.params.id, req.body);
 
     return res.status(200).json({
       message: "Préstamo actualizado correctamente.",
       prestamo
     });
   } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({ message: err.message });
+    }
     next(err);
   }
 };
 
-
-// Eliminar préstamo
 export const eliminarPrestamo = async (req, res, next) => {
   try {
-    const { id } = req.params;
-
-    const prestamo = await Prestamo.findByPk(id);
-    if (!prestamo) {
-      return res.status(404).json({ message: "Préstamo no encontrado." });
-    }
-
-    await prestamo.destroy();
+    await eliminarPrestamoService(req.params.id);
 
     return res.status(200).json({ message: "Préstamo eliminado correctamente." });
   } catch (err) {
+    if (err.status) {
+      return res.status(err.status).json({ message: err.message });
+    }
     next(err);
   }
 };
