@@ -1,4 +1,4 @@
-import { Pago, Prestamo, sequelize } from "../models/index.js";
+import { Pago, Prestamo, Cliente, sequelize } from "../models/index.js";
 
 export const crearPagoService = async ({ prestamoId, monto }) => {
   if (!prestamoId || !monto) {
@@ -47,12 +47,14 @@ export const crearPagoService = async ({ prestamoId, monto }) => {
 export const obtenerPagosPorPrestamoService = async (prestamoId) => {
   return await Pago.findAll({
     where: { prestamoId },
+    include: [{ model: Prestamo, include: [{ model: Cliente }] }],
     order: [["fechaPago", "DESC"]],
   });
 };
 
 export const obtenerTodosPagosService = async (limit) => {
   return await Pago.findAll({
+    include: [{ model: Prestamo, include: [{ model: Cliente }] }],
     order: [["fechaPago", "DESC"]],
     limit: limit ? parseInt(limit) : undefined,
   });

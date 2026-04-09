@@ -80,40 +80,43 @@
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: Totales generales obtenidos exitosamente
+ *         description: "Totales generales obtenidos exitosamente. Nota: la suma de totalRecaudado + saldoPendiente representa el 100% del grafico donut y la inversion total mas la ganancia esperada."
  *         content:
  *           application/json:
  *             schema:
  *               type: object
  *               properties:
- *                 totalPrestado:
+ *                 montoPrestado:
  *                   type: number
  *                   format: float
- *                   description: Total de dinero prestado
+ *                   description: Monto capital total otorgado (inversión inicial)
  *                   example: 20000.00
- *                 totalPagado:
- *                   type: number
- *                   format: float
- *                   description: Total de dinero pagado
- *                   example: 15000.00
+ *                 totalPagados:
+ *                   type: integer
+ *                   description: Número de préstamos completamente liquidados
+ *                   example: 10
  *                 totalRecaudado:
  *                   type: number
  *                   format: float
- *                   description: Total de dinero realmente ingresado a caja (suma de pagos)
+ *                   description: Dinero real que ha entrado (Suma de abonos/pagos realizados)
  *                   example: 10000.00
- *                 totalPendiente:
+ *                 saldoPendiente:
  *                   type: number
  *                   format: float
- *                   description: Total de dinero pendiente por cobrar
+ *                   description: Dinero que falta por cobrar (Capital + Intereses pendientes)
  *                   example: 5000.00
- *                 cantidadPrestamosPendientes:
+ *                 totalPendientes:
  *                   type: integer
  *                   description: Número de préstamos con saldo pendiente
  *                   example: 5
- *                 cantidadPrestamosPagados:
+ *                 totalVencidos:
  *                   type: integer
- *                   description: Número de préstamos completamente pagados
- *                   example: 10
+ *                   description: Conteo real de préstamos que siguen pendientes y son de meses anteriores
+ *                   example: 2
+ *                 totalPrestamos:
+ *                   type: integer
+ *                   description: Número total de préstamos registrados
+ *                   example: 15
  *       401:
  *         description: No autorizado - Token inválido o ausente
  *       500:

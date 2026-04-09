@@ -35,11 +35,13 @@ export const obtenerPrestamosService = async ({ clienteId, limit }) => {
   if (clienteId) {
     return await Prestamo.findAll({
       where: { clienteId },
+      include: [{ model: Cliente }],
       order: [["createdAt", "DESC"]],
     });
   }
   
   return await Prestamo.findAll({
+    include: [{ model: Cliente }],
     order: [["createdAt", "DESC"]],
     limit: limit ? parseInt(limit) : undefined,
   });
