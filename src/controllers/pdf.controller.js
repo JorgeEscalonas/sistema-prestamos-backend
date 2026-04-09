@@ -81,6 +81,7 @@ export const generarPdfGeneral = async (req, res) => {
             { label: "Total de Préstamos", value: totals.totalPrestamos.toString() },
             { label: "Préstamos Pendientes", value: totals.totalPendientes.toString() },
             { label: "Préstamos Pagados", value: totals.totalPagados.toString() },
+            { label: "Préstamos Vencidos", value: totals.totalVencidos.toString() },
             { label: "Monto Total Prestado", value: `$${totals.montoPrestado}` },
             { label: "Saldo Total Pendiente", value: `$${totals.saldoPendiente}` }
         ];

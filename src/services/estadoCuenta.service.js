@@ -16,12 +16,23 @@ export const getPrestamosPagadosService = async () => {
 };
 
 export const getTotalesGeneralesService = async () => {
+    const now = new Date();
+    const startCurrentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
     const totalPrestamos = await Prestamo.count();
     const totalPendientes = await Prestamo.count({
         where: { estado: "pendiente" },
     });
     const totalPagados = await Prestamo.count({
         where: { estado: "pagado" },
+    });
+
+    // Se consideran vencidos los que siguen pendientes y son de meses anteriores
+    const totalVencidos = await Prestamo.count({
+        where: {
+            estado: "pendiente",
+            createdAt: { [Op.lt]: startCurrentMonth }
+        }
     });
 
     const montoPrestado = await Prestamo.sum("montoPrestado");
@@ -32,6 +43,7 @@ export const getTotalesGeneralesService = async () => {
         totalPrestamos,
         totalPendientes,
         totalPagados,
+        totalVencidos,
         montoPrestado: montoPrestado || 0,
         saldoPendiente: saldoPendiente || 0,
         totalRecaudado: totalRecaudado || 0,

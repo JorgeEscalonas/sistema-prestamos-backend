@@ -41,6 +41,8 @@ El objetivo del sistema es proporcionar una API sólida, segura y escalable que 
 - **PDFKit** v0.17.2 - Generación de reportes PDF
 - **Morgan** v1.10.1 - Logger HTTP
 - **CORS** v2.8.5 - Manejo de CORS
+- **Helmet** v8.1.0 - Endurecimiento de cabeceras HTTP
+- **express-rate-limit** v8.3.1 - Limitación de solicitudes por IP
 - **dotenv** v17.2.3 - Variables de entorno
 
 ## Estructura del Proyecto
@@ -53,18 +55,21 @@ El objetivo del sistema es proporcionar una API sólida, segura y escalable que 
  ├── controllers/
  │    ├── auth.controller.js
  │    ├── cliente.controller.js
+ │    ├── dashboard.controller.js
  │    ├── estadoCuenta.controller.js
  │    ├── pagos.controller.js
  │    ├── pdf.controller.js
  │    ├── prestamo.controller.js
- │    └── tasa.controller.js
+ │    ├── tasa.controller.js
+ │    └── usuario.controller.js
  ├── docs/
  │    └── schemas.js            # Schemas de Swagger centralizados
  ├── middlewares/
  │    ├── auth.middleware.js    # Verificación de JWT
  │    ├── error.handler.js      # Manejo global de errores
  │    ├── handleValidation.js   # Procesamiento de validaciones
- │    └── notFound.js           # Manejo de rutas no encontradas
+ │    ├── notFound.js           # Manejo de rutas no encontradas
+ │    └── rateLimit.js          # Límite de peticiones
  ├── models/
  │    ├── cliente.model.js
  │    ├── index.js              # Relaciones entre modelos
@@ -75,16 +80,29 @@ El objetivo del sistema es proporcionar una API sólida, segura y escalable que 
  ├── routes/
  │    ├── auth.routes.js
  │    ├── cliente.routes.js
+ │    ├── dashboard.routes.js
  │    ├── estadoCuenta.routes.js
  │    ├── index.js              # Enrutador principal
  │    ├── pagos.routes.js
  │    ├── pdf.routes.js
  │    ├── prestamo.routes.js
- │    └── tasa.routes.js
+ │    ├── tasa.routes.js
+ │    └── usuario.routes.js
+ ├── scripts/
+ │    └── reset-admin-pwd.js
+ ├── services/
+ │    ├── auth.service.js
+ │    ├── cliente.service.js
+ │    ├── dashboard.service.js
+ │    ├── estadoCuenta.service.js
+ │    ├── pago.service.js
+ │    ├── pdf.service.js
+ │    ├── prestamo.service.js
+ │    ├── tasa.service.js
+ │    └── usuario.service.js
  ├── utils/
- │    ├── generarPdfGeneral.js
- │    ├── generarPdfPagados.js
- │    └── generarPdfPendientes.js
+ │    ├── pdfHeaders.js
+ │    └── pdf.utils.js
  ├── validators/
  │    ├── auth.validator.js
  │    ├── cliente.validator.js
@@ -104,6 +122,8 @@ server.js                       # Punto de entrada de la aplicación
 - **middlewares**: Middlewares personalizados (errores, validaciones, autenticación)
 - **models**: Modelos de Sequelize y relaciones
 - **routes**: Definición de endpoints organizados por entidad
+- **services**: Lógica de negocio separada por dominio
+- **scripts**: Tareas operativas ejecutables desde CLI
 - **utils**: Funciones auxiliares y generadores de PDF
 - **validators**: Validaciones con express-validator
 
@@ -150,9 +170,10 @@ CREATE DATABASE prestamos_db;
 
 ### 5. Ejecutar el servidor
 
-El proyecto está configurado para crear las tablas automáticamente mediante Sequelize al iniciar:
+El servidor no sincroniza tablas automáticamente al iniciar (la llamada a `sequelize.sync` está desactivada). Usa migraciones para gestionar esquema:
 
 ```bash
+npm run migrate
 npm run dev
 ```
 
@@ -170,7 +191,7 @@ http://localhost:4000/api
 
 | Método | Endpoint | Descripción | Autenticación |
 |--------|----------|-------------|---------------|
-| POST | `/auth/register` | Registrar nuevo usuario | No |
+| POST | `/auth/register` | Registrar nuevo usuario | JWT + Admin |
 | POST | `/auth/login` | Iniciar sesión y obtener token JWT | No |
 
 **Ejemplo de registro:**
@@ -179,7 +200,7 @@ http://localhost:4000/api
 POST /api/auth/register
 {
   "nombre": "Admin Principal",
-  "cedula": "V-12345678",
+  "cedula": "12345678",
   "password": "password123",
   "rol": "admin"
 }
@@ -190,7 +211,7 @@ POST /api/auth/register
 ```json
 POST /api/auth/login
 {
-  "cedula": "V-12345678",
+  "cedula": "12345678",
   "password": "password123"
 }
 ```
@@ -202,7 +223,7 @@ POST /api/auth/login
 | POST | `/clientes` | Crear nuevo cliente | JWT |
 | GET | `/clientes` | Listar todos los clientes | JWT |
 | PUT | `/clientes/:id` | Actualizar cliente | JWT |
-| DELETE | `/clientes/:id` | Eliminar cliente | JWT |
+| DELETE | `/clientes/:id` | Eliminar cliente (y préstamos/pagos relacionados por cascada) | JWT |
 | GET | `/clientes/:id/prestamos` | Obtener préstamos de un cliente | JWT |
 
 **Ejemplo de creación:**
@@ -211,8 +232,8 @@ POST /api/auth/login
 POST /api/clientes
 {
   "nombre": "Juan Pérez",
-  "cedula": "V-87654321",
-  "telefono": "+58 412-1234567"
+  "cedula": "87654321",
+  "telefono": "4121234567"
 }
 ```
 
@@ -223,6 +244,8 @@ POST /api/clientes
 | POST | `/tasas` | Registrar nueva tasa | JWT |
 | GET | `/tasas` | Listar todas las tasas | JWT |
 | PUT | `/tasas/:id` | Actualizar tasa | JWT |
+
+`GET /tasas?ultima=true` devuelve únicamente la tasa más reciente.
 
 **Ejemplo:**
 
@@ -239,9 +262,9 @@ POST /api/tasas
 | Método | Endpoint | Descripción | Autenticación |
 |--------|----------|-------------|---------------|
 | POST | `/prestamos` | Crear nuevo préstamo | JWT |
-| GET | `/prestamos` | Listar todos los préstamos | JWT |
+| GET | `/prestamos` | Listar préstamos (`?clienteId=<id>&limit=<n>`) | JWT |
 | PUT | `/prestamos/:id` | Actualizar préstamo | JWT |
-| DELETE | `/prestamos/:id` | Eliminar préstamo | JWT |
+| DELETE | `/prestamos/:id` | Eliminar préstamo (y sus pagos por cascada) | JWT |
 
 **Reglas automáticas:**
 
@@ -256,8 +279,7 @@ POST /api/prestamos
 {
   "clienteId": 1,
   "montoPrestado": 1000.00,
-  "porcentaje": 10.5,
-  "tasaId": 1
+  "porcentaje": 10.5
 }
 ```
 
@@ -266,7 +288,7 @@ POST /api/prestamos
 | Método | Endpoint | Descripción | Autenticación |
 |--------|----------|-------------|---------------|
 | POST | `/pagos` | Registrar nuevo pago | JWT |
-| GET | `/pagos` | Listar todos los pagos | JWT |
+| GET | `/pagos` | Listar pagos (`?limit=<n>`) | JWT |
 | GET | `/pagos/pago/:id` | Obtener pago por ID | JWT |
 | GET | `/pagos/prestamo/:prestamoId` | Listar pagos de un préstamo | JWT |
 | PUT | `/pagos/:id` | Actualizar pago | JWT |
@@ -295,9 +317,25 @@ POST /api/pagos
 |--------|----------|-------------|---------------|
 | GET | `/estado-cuenta/pendientes` | Préstamos con saldo pendiente | JWT |
 | GET | `/estado-cuenta/pagados` | Préstamos completamente pagados | JWT |
-| GET | `/estado-cuenta/totales` | Totales y estadísticas generales | JWT |
+| GET | `/estado-cuenta/totales` | Totales y estadísticas generales (Ver nota abajo) | JWT |
+| GET | `/estado-cuenta/metricas-mensuales` | Métricas de crecimiento mensual | JWT |
+| GET | `/estado-cuenta/grafica-rentabilidad` | Datos de rentabilidad anual | JWT |
+| GET | `/estado-cuenta/grafica-flujo-caja` | Flujo de caja (`?periodo=mensual|trimestral|anual`) | JWT |
 
-### 7. Generación de PDF
+> [!NOTE]
+> Para los gráficos de tipo Donut (Dona), se debe considerar que la suma de `totalRecaudado` (ingresos actuales) + `saldoPendiente` (por cobrar próximamente) representa el valor total del negocio/cartera a recaudar (Inversión Capital + Ganancia de Intereses).
+
+### 7. Dashboard
+
+| Método | Endpoint | Descripción | Autenticación |
+|--------|----------|-------------|---------------|
+| GET | `/dashboard/totales` | Totales generales para dashboard | JWT |
+| GET | `/dashboard/metricas-mensuales` | Métricas mensuales para tarjetas | JWT |
+| GET | `/dashboard/grafica-flujo-caja` | Datos de flujo de caja (`?periodo=mensual|trimestral|anual`) | JWT |
+| GET | `/dashboard/grafica-rentabilidad` | Datos de rentabilidad | JWT |
+| GET | `/dashboard/prestamos-vencidos` | Top de préstamos vencidos | JWT |
+
+### 8. Generación de PDF
 
 | Método | Endpoint | Descripción | Autenticación |
 |--------|----------|-------------|---------------|
@@ -305,7 +343,7 @@ POST /api/pagos
 | GET | `/pdf/pagados` | PDF de préstamos pagados | JWT |
 | GET | `/pdf/general` | PDF de reporte general | JWT |
 
-### 8. Gestión de Usuarios (Solo Admin)
+### 9. Gestión de Usuarios (Solo Admin)
 
 | Método | Endpoint | Descripción | Autenticación |
 |--------|----------|-------------|---------------|
@@ -322,7 +360,7 @@ Los PDFs se generan automáticamente y se descargan en el navegador.
 Se utiliza `express-validator` para garantizar la integridad de los datos:
 
 - **Campos obligatorios** verificados
-- **Cédulas** con formato válido
+- **Cédulas y teléfonos** solo numéricos
 - **Montos** positivos y numéricos
 - **Tasas** válidas
 - **IDs** existentes en la base de datos
@@ -337,7 +375,7 @@ body("montoPrestado")
 
 ## Manejo Global de Errores
 
-El middleware `errorHandler.js` unifica todas las respuestas de error para garantizar un formato consistente:
+El middleware `errorHandler.js` maneja errores no controlados en un formato uniforme:
 
 ```json
 {
@@ -394,12 +432,21 @@ La documentación incluye:
 4. Ingresa tu token en el formato: `Bearer <tu_token>`
 5. Ahora puedes probar todos los endpoints protegidos
 
+## Rate Limiting
+
+- Límite global en `/api`: `1000` solicitudes por IP cada `15` minutos.
+- Límite para autenticación (`/auth/login` y `/auth/register`): `50` solicitudes por IP cada `10` minutos.
+
 ## Scripts Disponibles
 
 | Comando | Descripción |
 |---------|-------------|
 | `npm run dev` | Ejecutar el servidor en modo desarrollo con nodemon |
 | `npm start` | Ejecutar el servidor en modo producción |
+| `npm run migrate` | Ejecutar migraciones de base de datos |
+| `npm run migrate:undo` | Revertir la ultima migracion ejecutada |
+| `npm run migration:generate -- nombre_migracion` | Generar una nueva migracion |
+| `npm run reset:admin-pwd` | Resetear la contrasena del usuario admin |
 
 ## Modelos de Base de Datos
 
@@ -428,11 +475,11 @@ La documentación incluye:
 
 - `id` (PK)
 - `clienteId` (FK)
+- `tasaId` (FK, nullable por relación)
 - `montoPrestado`
 - `porcentaje`
 - `montoTotal`
 - `saldoPendiente`
-- `tasaUsada`
 - `estado` (pendiente, pagado)
 - `fechaRegistro`
 
@@ -447,7 +494,9 @@ La documentación incluye:
 
 - **Cliente** tiene muchos **Préstamos** (1:N)
 - **Préstamo** tiene muchos **Pagos** (1:N)
+- **Tasa** tiene muchos **Préstamos** (1:N)
 - **Préstamo** pertenece a un **Cliente** (N:1)
+- **Préstamo** pertenece a una **Tasa** (N:1)
 - **Pago** pertenece a un **Préstamo** (N:1)
 
 ## Contribución

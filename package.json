@@ -2,13 +2,15 @@
   "name": "sistema-prestamos-backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
     "dev": "nodemon server.js",
+    "start": "node server.js",
     "test": "echo \"Error: no test specified\" && exit 1",
     "migrate": "sequelize-cli db:migrate --config src/config/config.cjs --migrations-path src/migrations",
     "migrate:undo": "sequelize-cli db:migrate:undo --config src/config/config.cjs --migrations-path src/migrations",
-    "migration:generate": "sequelize-cli migration:generate --config src/config/config.cjs --migrations-path src/migrations --name"
+    "migration:generate": "sequelize-cli migration:generate --config src/config/config.cjs --migrations-path src/migrations --name",
+    "reset:admin-pwd": "node src/scripts/reset-admin-pwd.js"
   },
   "keywords": [],
   "author": "",
